@@ -1,0 +1,4 @@
+scalene
+scalene-split
+*.tmp
+.shards.yaml.tmp

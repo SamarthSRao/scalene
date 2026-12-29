@@ -1,0 +1,18 @@
+global_tables:
+  - countries
+  - plans
+
+colos:
+  - name: customer_colo
+    shard_key: user_id
+    tables:
+      - users
+      - orders
+      - order_items
+
+  - name: catalog_colo
+    shard_key: product_id
+    tables:
+      - products
+      - reviews
+

@@ -1,0 +1,27 @@
+num_logical_shards: 64
+global_shard: shard-0
+
+physical_shards:
+  shard-0:
+    addr: "127.0.0.1:5433"
+    user: "postgres"
+    password: ""
+    database: "postgres"
+    max_conns: 16
+    reset_on_put: true
+  shard-1:
+    addr: "127.0.0.1:5434"
+    user: "postgres"
+    password: ""
+    database: "postgres"
+    max_conns: 16
+    reset_on_put: true
+
+routes:
+  - start: 0
+    end: 31
+    physical_shard: shard-0
+  - start: 32
+    end: 63
+    physical_shard: shard-1
+
