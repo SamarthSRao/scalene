@@ -24,6 +24,7 @@ const (
 	PlanGlobal
 	PlanTxControl
 	PlanSession
+	PlanDDL
 	PlanReject
 )
 
@@ -41,6 +42,8 @@ func (k PlanKind) String() string {
 		return "TxControl"
 	case PlanSession:
 		return "Session"
+	case PlanDDL:
+		return "DDL"
 	case PlanReject:
 		return "Reject"
 	default:
@@ -63,11 +66,16 @@ type Plan struct {
 }
 
 type Planner struct {
-	reg *Registry
+	reg    *Registry
+	schema *SchemaCache
 }
 
 func New(reg *Registry) *Planner {
 	return &Planner{reg: reg}
+}
+
+func (p *Planner) SetSchemaCache(sc *SchemaCache) {
+	p.schema = sc
 }
 
 // PlanSQL parses SQL into a Postgres AST and produces a routing Plan.
@@ -94,6 +102,8 @@ func (p *Planner) PlanSQL(sql string) (Plan, error) {
 		return p.planUpdate(s.UpdateStmt)
 	case *pg_query.Node_DeleteStmt:
 		return p.planDelete(s.DeleteStmt)
+	case *pg_query.Node_CreateStmt, *pg_query.Node_AlterTableStmt, *pg_query.Node_DropStmt, *pg_query.Node_IndexStmt:
+		return Plan{Kind: PlanDDL}, nil
 	default:
 		return Plan{Kind: PlanReject, Reason: ErrUnsupportedSQL}, ErrUnsupportedSQL
 	}
@@ -251,11 +261,16 @@ func (p *Planner) planInsert(ins *pg_query.InsertStmt) (Plan, error) {
 	}
 
 	keyColIdx := -1
-	for i, colNode := range ins.Cols {
-		if rt := colNode.GetResTarget(); rt != nil && normalizeIdent(rt.Name) == colo.ShardKey {
-			keyColIdx = i
-			break
+	if len(ins.Cols) > 0 {
+		for i, colNode := range ins.Cols {
+			if rt := colNode.GetResTarget(); rt != nil && normalizeIdent(rt.Name) == colo.ShardKey {
+				keyColIdx = i
+				break
+			}
 		}
+	} else if p.schema != nil {
+		// Positional INSERT without column list: resolve via live pg_attribute SchemaCache.
+		keyColIdx = p.schema.ColumnIndex(ins.Relation.Relname, colo.ShardKey)
 	}
 	if keyColIdx < 0 || ins.SelectStmt == nil {
 		return Plan{Kind: PlanScatterGather, Colo: colo.Name, ShardKey: colo.ShardKey}, nil
